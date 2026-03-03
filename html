@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>仿星穹铁道 · 4vN 战斗 Demo (修复补全版)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top, #101c3b 0, #050814 55%, #020308 100%);
+      color: #e5f0ff;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 12px;
+      overflow-x: hidden;
+    }
+    .game-root {
+      width: 1100px;
+      max-width: 100%;
+      border-radius: 18px;
+      border: 1px solid rgba(135, 206, 250, 0.7);
+      box-shadow: 0 0 28px rgba(0, 191, 255, 0.4);
+      background: linear-gradient(145deg, rgba(6, 12, 32, 0.96), rgba(6, 14, 42, 0.98));
+      padding: 14px 18px 18px;
+      display: grid;
+      grid-template-rows: auto auto auto;
+      gap: 10px;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      color: #9fb4ff;
+    }
+    .top-bar .title { font-size: 16px; color: #f5fbff; font-weight: bold; }
+
+    .battle-main {
+      display: grid;
+      grid-template-columns: 1.8fr 1fr;
+      gap: 12px;
+    }
+
+    .battle-field {
+      border-radius: 14px;
+      padding: 15px;
+      background: radial-gradient(circle at top, rgba(40, 64, 120, 0.7), rgba(6, 10, 26, 0.9));
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 500px;
+    }
+
+    .speed-track {
+      display: flex;
+      gap: 8px;
+      padding: 5px;
+      background: rgba(0,0,0,0.3);
+      border-radius: 10px;
+      overflow-x: auto;
+    }
+    .speed-item {
+      width: 45px;
+      height: 45px;
+      border-radius: 50%;
+      border: 2px solid #555;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: 12px;
+      background: #111;
+      position: relative;
+      flex-shrink: 0;
+    }
+    .speed-item.ally { border-color: #4facfe; }
+    .speed-item.enemy { border-color: #ff4b2b; }
+    .speed-item.current { transform: scale(1.1); box-shadow: 0 0 15px #4facfe; border-color: #fff; }
+
+    .field-sides {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      flex-grow: 1;
+    }
+    .side-column { display: flex; flex-direction: column; gap: 10px; }
+
+    .unit-card {
+      background: rgba(10, 20, 50, 0.8);
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 8px;
+      padding: 10px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .unit-card:hover { border-color: #4facfe; background: rgba(20, 40, 80, 0.9); }
+    .unit-card.active-target { border-color: #ff0; box-shadow: 0 0 10px #ff0; }
+    .unit-card.dead { opacity: 0.3; filter: grayscale(1); pointer-events: none; }
+
+    .bar-container { height: 6px; background: #222; border-radius: 3px; margin: 4px 0; overflow: hidden; }
+    .hp-bar { height: 100%; background: linear-gradient(90deg, #00f260, #0575e6); transition: width 0.3s; }
+    .tough-bar { height: 100%; background: #ffd700; transition: width 0.3s; }
+    .energy-bar { height: 100%; background: #ff00cc; transition: width 0.3s; }
+
+    .log-panel {
+      background: rgba(0,0,0,0.5);
+      border-radius: 10px;
+      padding: 10px;
+      height: 250px;
+      overflow-y: auto;
+      font-size: 12px;
+      border: 1px solid #333;
+    }
+    .action-panel {
+      background: rgba(10, 20, 40, 0.9);
+      padding: 15px;
+      border-radius: 10px;
+      border: 1px solid #4facfe;
+    }
+    .skill-btns { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 10px; }
+    .btn {
+      padding: 10px;
+      background: #1a2a4a;
+      border: 1px solid #4facfe;
+      color: white;
+      border-radius: 5px;
+      cursor: pointer;
+      text-align: left;
+    }
+    .btn:hover:not(:disabled) { background: #2a4a8a; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn .cost { float: right; color: #ff00cc; }
+
+    .status-tag { display: inline-block; font-size: 10px; padding: 2px 5px; border-radius: 3px; margin-right: 3px; }
+    .tag-weak { background: #ff4b2b; }
+    .tag-broken { background: #ffd700; color: #000; }
+  </style>
+</head>
+<body>
+
+<div class="game-root">
+  <div class="top-bar">
+    <div class="title">星穹铁道 · 战斗模拟器</div>
+    <div id="round-counter">Round: 1</div>
+  </div>
+
+  <div class="battle-main">
+    <div class="battle-field">
+      <div class="speed-track" id="speedTrack"></div>
+      <div class="field-sides">
+        <div class="side-column" id="allyList"></div>
+        <div class="side-column" id="enemyList"></div>
+      </div>
+      <div id="turnIndicator" style="text-align:center; font-weight:bold; color:#4facfe">准备战斗...</div>
+    </div>
+
+    <div class="side-panel">
+      <div class="log-panel" id="logPanel"></div>
+      <div class="action-panel">
+        <div id="activeUnitName" style="font-weight:bold; margin-bottom:5px;">当前单位: -</div>
+        <div class="skill-btns" id="actionBtns">
+          <!-- 动态生成 -->
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const GAUGE_MAX = 10000; // 行动条长度
+
+// 角色模板
+const HEROES = [
+  { id: 'mc', name: '开拓者', element: '物理', spd: 100, hp: 1200, atk: 300, energy: 0, maxEnergy: 100, skills: [
+    { name: '单体攻击', cost: 0, power: 1.0, break: 30, multi: false },
+    { name: '全体斩击', cost: 1, power: 1.2, break: 60, multi: true },
+    { name: '终结技', cost: 'ULT', power: 2.5, break: 90, multi: true }
+  ]},
+  { id: 'march', name: '三月七', element: '冰', spd: 115, hp: 1000, atk: 220, energy: 0, maxEnergy: 120, skills: [
+    { name: '极寒箭', cost: 0, power: 1.0, break: 30, multi: false },
+    { name: '六相冰护', cost: 1, power: 0, break: 0, multi: false, shield: 500 },
+    { name: '冰封全体', cost: 'ULT', power: 1.5, break: 60, multi: true }
+  ]}
+];
+
+const ENEMIES = [
+  { id: 'e1', name: '虚卒·掠夺者 A', element: '物理', spd: 90, hp: 800, maxTough: 60, atk: 150 },
+  { id: 'e2', name: '虚卒·掠夺者 B', element: '物理', spd: 95, hp: 800, maxTough: 60, atk: 150 },
+  { id: 'boss', name: '末日兽', element: '物理', spd: 80, hp: 3000, maxTough: 150, atk: 250 }
+];
+
+let state = {
+  units: [],
+  skillPoints: 3,
+  currentUnitIndex: -1,
+  selectedSkill: null,
+  isGameOver: false,
+  round: 1
+};
+
+function init() {
+  // 初始化我方
+  HEROES.forEach(h => {
+    state.units.push({ ...h, side: 'ally', maxHp: h.hp, tough: 0, actionValue: 0, dead: false });
+  });
+  // 初始化敌方
+  ENEMIES.forEach(e => {
+    state.units.push({ ...e, side: 'enemy', maxHp: e.hp, tough: e.maxTough, actionValue: 0, dead: false });
+  });
+
+  render();
+  gameLoop();
+}
+
+function log(msg, color = '#fff') {
+  const panel = document.getElementById('logPanel');
+  panel.innerHTML += `<div style="color:${color}">${msg}</div>`;
+  panel.scrollTop = panel.scrollHeight;
+}
+
+function render() {
+  const allyList = document.getElementById('allyList');
+  const enemyList = document.getElementById('enemyList');
+  const speedTrack = document.getElementById('speedTrack');
+  
+  allyList.innerHTML = '';
+  enemyList.innerHTML = '';
+  speedTrack.innerHTML = '';
+
+  // 渲染单位
+  state.units.forEach((u, idx) => {
+    const card = document.createElement('div');
+    card.className = `unit-card ${u.side} ${u.dead ? 'dead' : ''} ${state.targetIdx === idx ? 'active-target' : ''}`;
+    card.innerHTML = `
+      <div style="font-weight:bold">${u.name}</div>
+      <div class="bar-container"><div class="hp-bar" style="width:${(u.hp/u.maxHp)*100}%"></div></div>
+      ${u.side === 'enemy' ? `<div class="bar-container"><div class="tough-bar" style="width:${(u.tough/u.maxTough)*100}%"></div></div>` : ''}
+      ${u.side === 'ally' ? `<div class="bar-container"><div class="energy-bar" style="width:${(u.energy/u.maxEnergy)*100}%"></div></div>` : ''}
+      <div style="font-size:10px">HP: ${Math.ceil(u.hp)} / ${u.maxHp}</div>
+    `;
+    card.onclick = () => selectTarget(idx);
+    
+    if (u.side === 'ally') allyList.appendChild(card);
+    else enemyList.appendChild(card);
+  });
+
+  // 渲染行动条 (按剩余行动距离排序)
+  const sorted = [...state.units].filter(u => !u.dead).sort((a,b) => (GAUGE_MAX - a.actionValue)/a.spd - (GAUGE_MAX - b.actionValue)/b.spd);
+  sorted.slice(0, 8).forEach(u => {
+    const item = document.createElement('div');
+    item.className = `speed-item ${u.side}`;
+    item.innerText = u.name[0];
+    speedTrack.appendChild(item);
+  });
+}
+
+function selectTarget(idx) {
+  if (state.selectedSkill && !state.units[idx].dead) {
+    executeAction(state.units[state.currentUnitIndex], state.selectedSkill, idx);
+  }
+}
+
+async function gameLoop() {
+  if (state.isGameOver) return;
+
+  // 推进时间
+  while (true) {
+    let readyUnit = state.units.find(u => !u.dead && u.actionValue >= GAUGE_MAX);
+    if (readyUnit) {
+      state.currentUnitIndex = state.units.indexOf(readyUnit);
+      startTurn(readyUnit);
+      break;
+    }
+
+    state.units.forEach(u => { if(!u.dead) u.actionValue += u.spd; });
+  }
+}
+
+function startTurn(unit) {
+  document.getElementById('activeUnitName').innerText = `当前单位: ${unit.name}`;
+  document.getElementById('turnIndicator').innerText = `${unit.name} 的回合`;
+  render();
+
+  if (unit.side === 'enemy') {
+    setTimeout(() => enemyAI(unit), 800);
+  } else {
+    showSkills(unit);
+  }
+}
+
+function showSkills(unit) {
+  const container = document.getElementById('actionBtns');
+  container.innerHTML = '';
+  unit.skills.forEach(s => {
+    const btn = document.createElement('button');
+    btn.className = 'btn';
+    const canUse = (s.cost === 'ULT' ? unit.energy >= unit.maxEnergy : state.skillPoints >= s.cost);
+    btn.disabled = !canUse;
+    btn.innerHTML = `${s.name} <span class="cost">${s.cost}</span>`;
+    btn.onclick = () => {
+      state.selectedSkill = s;
+      if (s.multi) executeAction(unit, s, -1);
+      else log("请点击敌方目标...");
+    };
+    container.appendChild(btn);
+  });
+}
+
+function executeAction(actor, skill, targetIdx) {
+  actor.actionValue = 0;
+  state.selectedSkill = null;
+
+  if (skill.cost === 'ULT') actor.energy = 0;
+  else state.skillPoints -= skill.cost;
+
+  log(`${actor.name} 使用了 【${skill.name}】`, actor.side === 'ally' ? '#4facfe' : '#ff4b2b');
+
+  const targets = skill.multi 
+    ? state.units.filter(u => u.side !== actor.side && !u.dead)
+    : [state.units[targetIdx]];
+
+  targets.forEach(t => {
+    let dmg = actor.atk * skill.power;
+    // 简单防御减伤
+    dmg = dmg * (t.tough <= 0 ? 1.2 : 0.9); 
+    t.hp -= dmg;
+    
+    // 削韧
+    if (t.side === 'enemy' && t.tough > 0) {
+      t.tough -= skill.break;
+      if (t.tough <= 0) {
+        t.tough = 0;
+        log(`${t.name} 弱点击破！`, '#ffd700');
+        t.hp -= dmg * 0.5; // 击破伤害
+      }
+    }
+    
+    // 能量回馈
+    if (actor.side === 'ally') actor.energy = Math.min(actor.maxEnergy, actor.energy + 20);
+    
+    if (t.hp <= 0) {
+      t.hp = 0;
+      t.dead = true;
+      log(`${t.name} 已战败`);
+    }
+  });
+
+  checkGameStatus();
+  if (!state.isGameOver) {
+    setTimeout(gameLoop, 500);
+  }
+}
+
+function enemyAI(unit) {
+  const aliveAllies = state.units.filter(u => u.side === 'ally' && !u.dead);
+  if (aliveAllies.length > 0) {
+    const targetIdx = state.units.indexOf(aliveAllies[Math.floor(Math.random() * aliveAllies.length)]);
+    executeAction(unit, { name: '普通攻击', power: 1.0, cost: 0, multi: false }, targetIdx);
+  }
+}
+
+function checkGameStatus() {
+  const alliesAlive = state.units.some(u => u.side === 'ally' && !u.dead);
+  const enemiesAlive = state.units.some(u => u.side === 'enemy' && !u.dead);
+
+  if (!enemiesAlive) {
+    state.isGameOver = true;
+    log("战斗胜利！", "#00ff00");
+  } else if (!alliesAlive) {
+    state.isGameOver = true;
+    log("战斗失败...", "#ff0000");
+  }
+}
+
+window.onload = init;
+</script>
+</body>
+</html>
